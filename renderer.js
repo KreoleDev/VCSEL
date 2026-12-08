@@ -61,6 +61,16 @@ window.addEventListener('load', function() {
             vcselCameraReady: false,
             vcselLotNumber: '0000',
             vcselLotNumberError: '',
+            // Set by an admin per group in the dashboard (Groups > Edit > Camera Settings)
+            vcselSettings: {
+                lot_number: '0000',
+                brightness_min: 159,
+                brightness_max: 220,
+                area_min: 599,
+                area_max: 4500,
+                group_name: '',
+                source: 'default'
+            },
             vcselCameraSavedMessage: '',
             vcselCameraSavedMessageTimer: null
         },
@@ -126,6 +136,15 @@ window.addEventListener('load', function() {
                 this.isAuthenticated = false;
                 this.currentUser = '';
                 this.currentUserId = '';
+                this.applyVcselCameraSettings({
+                    lot_number: '0000',
+                    brightness_min: 159,
+                    brightness_max: 220,
+                    area_min: 599,
+                    area_max: 4500,
+                    group_name: '',
+                    source: 'default'
+                });
                 this.clearVcselCameraSavedMessage();
                 if(this.vcselCamera) {
                     this.vcselCamera.resetSavedSerial();
@@ -226,11 +245,13 @@ window.addEventListener('load', function() {
                             self.saveCameraTestingMeasurement(measurement);
                         },
                         getLotNumber: function() {
-                            return '0000';
+                            return self.vcselLotNumber || '0000';
                         }
                     });
                 }
 
+                self.vcselCamera.setLimits(self.vcselSettings);
+                self.loadVcselCameraSettings();
                 self.vcselCamera.setElements(videoElement, overlayCanvas);
                 self.vcselCamera.start().catch(function(err) {
                     console.warn('VCSEL camera failed to start:', err);
@@ -249,9 +270,65 @@ window.addEventListener('load', function() {
             },
             //------------------------------------------------------------------------------------------------------
             requireVcselLotNumber: function() {
-                this.vcselLotNumber = '0000';
                 this.vcselLotNumberError = '';
                 return true;
+            },
+            //------------------------------------------------------------------------------------------------------
+            vcselSettingsCacheKey: function() {
+                return 'vcselCameraSettings_' + (this.currentUserId || 'anonymous');
+            },
+            //------------------------------------------------------------------------------------------------------
+            applyVcselCameraSettings: function(settings) {
+                if(!settings) {
+                    return;
+                }
+
+                var merged = Object.assign({}, this.vcselSettings, settings);
+                ['brightness_min', 'brightness_max', 'area_min', 'area_max'].forEach(function(key) {
+                    merged[key] = Number(merged[key]);
+                });
+                merged.lot_number = String(merged.lot_number || '0000');
+
+                this.vcselSettings = merged;
+                this.vcselLotNumber = merged.lot_number;
+
+                if(this.vcselCamera) {
+                    this.vcselCamera.setLimits(merged);
+                }
+            },
+            //------------------------------------------------------------------------------------------------------
+            loadVcselCameraSettings: function() {
+                var self = this;
+
+                // Use the last settings we got for this user right away, then refresh from the server.
+                try {
+                    var cached = localStorage.getItem(self.vcselSettingsCacheKey());
+                    if(cached) {
+                        self.applyVcselCameraSettings(JSON.parse(cached));
+                    }
+                } catch (err) {
+                    console.warn('Ignoring bad cached VCSEL settings:', err);
+                }
+
+                if(!self.currentUserId) {
+                    return Promise.resolve(self.vcselSettings);
+                }
+
+                var connectionInst = new serverRequest(CFG_DATA_SERVICE_URL);
+                return connectionInst.postToServer({
+                    mode: 'getCameraSettings',
+                    logged_in_user_id: self.currentUserId,
+                    logged_in_username: self.currentUser
+                }, 'camera-testing/').then(function(response) {
+                    if(response && response.success && response.data) {
+                        self.applyVcselCameraSettings(response.data);
+                        localStorage.setItem(self.vcselSettingsCacheKey(), JSON.stringify(response.data));
+                    }
+                    return self.vcselSettings;
+                }, function() {
+                    console.warn('Cannot load VCSEL camera settings; using ' + (self.vcselSettings.source || 'default') + ' values');
+                    return self.vcselSettings;
+                });
             },
             //------------------------------------------------------------------------------------------------------
             captureVcselCameraResult: function(resultText) {

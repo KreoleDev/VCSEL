@@ -58,6 +58,12 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                                     </div>
                                     <div id="vcselCameraSaved" v-show="window.app.vcselCameraSavedMessage">{{ window.app.vcselCameraSavedMessage }}</div>
                                 </div>
+                                <div id="vcselCameraSettings">
+                                    <span><strong>Lot:</strong> {{ window.app.vcselLotNumber }}</span>
+                                    <span><strong>Brightness:</strong> {{ formatCameraValue(window.app.vcselSettings.brightness_min) }} &ndash; {{ formatCameraValue(window.app.vcselSettings.brightness_max) }}</span>
+                                    <span><strong>Area:</strong> {{ formatCameraValue(window.app.vcselSettings.area_min) }} &ndash; {{ formatCameraValue(window.app.vcselSettings.area_max) }}</span>
+                                    <span class="vcselSettingsSource">{{ window.app.vcselSettings.group_name ? 'Group: ' + window.app.vcselSettings.group_name : 'Default settings' }}</span>
+                                </div>
                             </div>
                         </div>
 
