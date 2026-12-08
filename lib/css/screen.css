@@ -146,6 +146,54 @@ table.infoTable{
             width:100%;
         }
 
+#vcselLotPrompt{
+    position: absolute;
+    z-index:94;
+    top:0;
+    left:0;
+    right:0;
+    bottom:0;
+    background-color:rgba(0,0,0,0.45);
+}
+    .vcselLotPromptWindow{
+        position: absolute;
+        top: calc(50vh - 120px);
+        left: calc(50vw - 220px);
+        width: 440px;
+        box-sizing: border-box;
+        border: 2px solid #555;
+        border-radius: 10px;
+        box-shadow: 2px 2px 10px #000;
+        background:#efefef;
+        padding:16px;
+        text-align: center;
+        font-size: 16px;
+        line-height: 22px;
+    }
+        .vcselLotPromptTitle{
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .vcselLotPromptWindow input{
+            display:block;
+            width:100%;
+            box-sizing:border-box;
+            margin:12px 0;
+            padding:6px 8px;
+            font-size:20px;
+            text-align:center;
+        }
+        .vcselLotPromptButtons{
+            display:flex;
+            gap:10px;
+        }
+            .vcselLotPromptButtons button{
+                flex:1;
+                line-height:34px;
+                font-size:16px;
+            }
+
 #imgContainerLarge{
     position: absolute;
     z-index: 99;
@@ -455,17 +503,38 @@ table.infoTable{
                 background-position: center center;
             }
 
+            /* The first .padded of the test window is a column: instructions and result take
+               the height they need, and the camera fills whatever is left above the test
+               buttons (#testNav, 40px at bottom:20px). Taller test content shrinks the camera
+               instead of pushing it over the buttons. */
+            #testWindow > .padded:first-child{
+                display:flex;
+                flex-direction:column;
+                height:calc(100% - 70px);
+                box-sizing:border-box;
+                padding-bottom:6px;
+            }
+                #testWindow > .padded:first-child > .instructions,
+                #testWindow > .padded:first-child > .resultsWindow{
+                    flex:0 0 auto;
+                }
+                #testWindow > .padded:first-child > .instructions{
+                    height:auto;      /* grow with extra test content (e.g. voltage bars) */
+                    min-height:70px;
+                }
             #vcselCameraPanel{
-                width:300px;
-                max-width:100%;
-                margin:18px auto 12px auto;
+                flex:1 1 auto;
+                min-height:0;
+                display:flex;
+                flex-direction:column;
+                width:100%;
+                margin-top:8px;
             }
                 #vcselCameraStage{
                     position:relative;
-                    width:300px;
-                    height:225px;
-                    max-width:100%;
-                    aspect-ratio:4 / 3;
+                    flex:1 1 auto;
+                    min-height:120px;
+                    width:100%;
                     background:#111;
                     border:3px solid #900;
                     box-sizing:border-box;
@@ -481,8 +550,9 @@ table.infoTable{
                         width:100%;
                         height:100%;
                     }
-                    #vcselCameraVideo{
-                        object-fit:contain;
+                    #vcselCameraVideo,
+                    #vcselCameraOverlay{
+                        object-fit:contain; /* keeps the green box lined up with the video */
                     }
                 #vcselCameraReadout{
                     position:absolute;
@@ -492,14 +562,14 @@ table.infoTable{
                     flex-direction:column;
                     align-items:center;
                     gap:2px;
-                    max-width:160px;
+                    max-width:200px;
                     box-sizing:border-box;
                     border:1px solid rgba(255,255,255,0.55);
                     background:rgba(0,0,0,0.62);
                     color:#fff;
                     padding:6px 8px;
-                    font-size:12px;
-                    line-height:16px;
+                    font-size:14px;
+                    line-height:18px;
                     z-index:2;
                 }
                     #vcselCameraReadout span{
@@ -510,6 +580,35 @@ table.infoTable{
                     #vcselCameraReadout span:nth-child(3){
                         white-space:normal;
                         overflow:hidden;
+                    }
+                #vcselCameraNotSaved{
+                    flex:0 0 auto;
+                    margin-bottom:4px;
+                    padding:5px 12px;
+                    background:#c00;
+                    color:#fff;
+                    font-size:17px;
+                    font-weight:bold;
+                    line-height:22px;
+                    text-align:center;
+                    border-radius:4px;
+                }
+                #vcselCameraSettings{
+                    flex:0 0 auto;
+                    display:flex;
+                    flex-wrap:wrap;
+                    justify-content:center;
+                    gap:2px 16px;
+                    margin-top:4px;
+                    font-size:14px;
+                    line-height:18px;
+                    color:#333;
+                }
+                    #vcselCameraSettings .vcselLotNote{
+                        color:#a60;
+                    }
+                    #vcselCameraSettings .vcselSettingsSource{
+                        color:#777;
                     }
                 #vcselCameraSaved{
                     position:absolute;

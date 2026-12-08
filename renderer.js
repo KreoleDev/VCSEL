@@ -59,10 +59,31 @@ window.addEventListener('load', function() {
             vcselCameraBrightness: 0,
             vcselCameraArea: 0,
             vcselCameraReady: false,
-            vcselLotNumber: '0000',
+            vcselSerialNumber: '',       // serial shown under the camera (from the test result)
+            vcselLotNumber: '',          // lot of that serial (earlier test, else admin lot)
+            vcselLotNote: '',            // shown instead of / beside the lot: 'looking up', 'new serial', 'server unavailable'
             vcselLotNumberError: '',
+            // Set by an admin in the dashboard (Camera Testing > Camera Settings), same for every user.
+            // lot_number there is only for serials that never had a lot.
+            vcselSettings: {
+                lot_number: '',
+                brightness_min: 159,
+                brightness_max: 220,
+                area_min: 599,
+                area_max: 4500,
+                source: 'default'
+            },
+            // Shown when a new serial has no lot (no earlier test and no admin lot)
+            vcselLotPrompt: {
+                visible: false,
+                serial: '',
+                value: '',
+                message: '',
+                resolve: null
+            },
             vcselCameraSavedMessage: '',
-            vcselCameraSavedMessageTimer: null
+            vcselCameraSavedMessageTimer: null,
+            vcselCameraNotSavedMessage: ''   // red banner; stays until the next test or a successful save
         },
         mounted: function() {
             var self = this;
@@ -104,6 +125,7 @@ window.addEventListener('load', function() {
         },
         watch: {
             resultText: function(value) {
+                this.showVcselSerial(value);
                 this.captureVcselCameraResult(value);
             },
             showResultText: function(value) {
@@ -126,6 +148,7 @@ window.addEventListener('load', function() {
                 this.isAuthenticated = false;
                 this.currentUser = '';
                 this.currentUserId = '';
+                this.cancelVcselLotPrompt();
                 this.clearVcselCameraSavedMessage();
                 if(this.vcselCamera) {
                     this.vcselCamera.resetSavedSerial();
@@ -212,7 +235,11 @@ window.addEventListener('load', function() {
                             self.vcselCameraStatus = status;
                         },
                         onSaved: function(serial) {
+                            self.vcselCameraNotSavedMessage = '';
                             self.setVcselCameraSavedMessage('Saved Serial ' + serial);
+                        },
+                        onNotSaved: function(serial, message) {
+                            self.vcselCameraNotSavedMessage = message;
                         },
                         onMeasurement: function(measurement) {
                             self.vcselCameraBrightness = measurement.brightness;
@@ -225,12 +252,14 @@ window.addEventListener('load', function() {
                         onSaveMeasurement: function(measurement) {
                             self.saveCameraTestingMeasurement(measurement);
                         },
-                        getLotNumber: function() {
-                            return '0000';
+                        resolveLotNumber: function(serial) {
+                            return self.resolveVcselLotNumber(serial);
                         }
                     });
                 }
 
+                self.vcselCamera.setLimits(self.vcselSettings);
+                self.loadVcselCameraSettings();
                 self.vcselCamera.setElements(videoElement, overlayCanvas);
                 self.vcselCamera.start().catch(function(err) {
                     console.warn('VCSEL camera failed to start:', err);
@@ -239,6 +268,11 @@ window.addEventListener('load', function() {
             //------------------------------------------------------------------------------------------------------
             armVcselCamera: function() {
                 this.clearVcselCameraSavedMessage();
+                // New test (Start, Next, Retry, Test Another Vcsel): fresh serial/lot and latest server settings
+                this.vcselSerialNumber = '';
+                this.vcselLotNumber = '';
+                this.vcselLotNote = '';
+                this.loadVcselCameraSettings();
                 if(this.vcselCamera) {
                     this.vcselCamera.arm();
                 }
@@ -249,9 +283,165 @@ window.addEventListener('load', function() {
             },
             //------------------------------------------------------------------------------------------------------
             requireVcselLotNumber: function() {
-                this.vcselLotNumber = '0000';
                 this.vcselLotNumberError = '';
                 return true;
+            },
+            //------------------------------------------------------------------------------------------------------
+            applyVcselCameraSettings: function(settings) {
+                if(!settings) {
+                    return;
+                }
+
+                var merged = Object.assign({}, this.vcselSettings, settings);
+                ['brightness_min', 'brightness_max', 'area_min', 'area_max'].forEach(function(key) {
+                    merged[key] = Number(merged[key]);
+                });
+                merged.lot_number = String(merged.lot_number || '').trim();
+
+                this.vcselSettings = merged;
+
+                if(this.vcselCamera) {
+                    this.vcselCamera.setLimits(merged);
+                }
+            },
+            //------------------------------------------------------------------------------------------------------
+            loadVcselCameraSettings: function() {
+                var self = this;
+                var cacheKey = 'vcselCameraSettings';
+
+                // Use the last settings we got right away (works offline), then refresh from the server.
+                try {
+                    var cached = localStorage.getItem(cacheKey);
+                    if(cached) {
+                        self.applyVcselCameraSettings(JSON.parse(cached));
+                    }
+                } catch (err) {
+                    console.warn('Ignoring bad cached VCSEL settings:', err);
+                }
+
+                var connectionInst = new serverRequest(CFG_DATA_SERVICE_URL);
+                return connectionInst.postToServer({
+                    mode: 'getCameraSettings'
+                }, 'camera-testing/').then(function(response) {
+                    if(response && response.success && response.data) {
+                        self.applyVcselCameraSettings(response.data);
+                        localStorage.setItem(cacheKey, JSON.stringify(response.data));
+                    }
+                    return self.vcselSettings;
+                }, function() {
+                    console.warn('Cannot load VCSEL camera settings; using ' + (self.vcselSettings.source || 'default') + ' values');
+                    return self.vcselSettings;
+                });
+            },
+            //------------------------------------------------------------------------------------------------------
+            // Show the serial from the test result and its lot under the camera, even if the
+            // camera values end up out of range and nothing is saved.
+            showVcselSerial: function(resultText) {
+                var self = this;
+                var match = /Serial\s*#?\s*(\d{5,})/i.exec(resultText || '');
+                if(!match || match[1] === self.vcselSerialNumber) {
+                    return;
+                }
+
+                var serial = match[1];
+                self.vcselSerialNumber = serial;
+                self.vcselLotNumber = '';
+                self.vcselLotNote = 'looking up';
+                var connectionInst = new serverRequest(CFG_DATA_SERVICE_URL);
+                connectionInst.postToServer({
+                    mode: 'getLotForSerial',
+                    serial_number: serial
+                }, 'camera-testing/').then(function(response) {
+                    if(self.vcselSerialNumber !== serial || self.vcselLotNumber) {
+                        return;
+                    }
+                    if(response && response.success) {
+                        self.vcselLotNumber = String(response.lot_number || '').trim();
+                        self.vcselLotNote = response.found ? '' : (self.vcselLotNumber ? 'new serial' : 'new serial, no lot set');
+                    } else {
+                        self.vcselLotNote = 'server unavailable';
+                    }
+                }, function() {
+                    if(self.vcselSerialNumber === serial && !self.vcselLotNumber) {
+                        self.vcselLotNote = 'server unavailable';
+                    }
+                });
+            },
+            //------------------------------------------------------------------------------------------------------
+            // Lot for a captured serial: the lot of an earlier test of the same serial (any user),
+            // else the admin's lot, else ask the operator. Resolves to null if the operator cancels.
+            resolveVcselLotNumber: function(serial) {
+                var self = this;
+                self.vcselSerialNumber = serial;
+                var connectionInst = new serverRequest(CFG_DATA_SERVICE_URL);
+
+                return connectionInst.postToServer({
+                    mode: 'getLotForSerial',
+                    serial_number: serial
+                }, 'camera-testing/').then(function(response) {
+                    if(response && response.success && response.lot_number) {
+                        return self.useVcselLotNumber(response.lot_number);
+                    }
+                    if(response && response.success) {
+                        return self.askVcselLotNumber(serial, 'Serial ' + serial + ' has never been tested and no lot is set in the dashboard. Enter the lot number:');
+                    }
+                    return self.askVcselLotNumber(serial, 'Could not look up serial ' + serial + ' (' + (response && response.error ? response.error : 'server error') + '). Enter the lot number:');
+                }, function() {
+                    return self.askVcselLotNumber(serial, 'Cannot reach the server to look up serial ' + serial + '. Enter the lot number:');
+                });
+            },
+            //------------------------------------------------------------------------------------------------------
+            useVcselLotNumber: function(lotNumber) {
+                this.vcselLotNumber = String(lotNumber).trim();
+                this.vcselLotNote = '';
+                return this.vcselLotNumber;
+            },
+            //------------------------------------------------------------------------------------------------------
+            askVcselLotNumber: function(serial, message) {
+                var self = this;
+                self.cancelVcselLotPrompt();
+                return new Promise(function(resolve) {
+                    self.vcselLotPrompt = {
+                        visible: true,
+                        serial: serial,
+                        value: localStorage.getItem('vcselLastEnteredLot') || '',
+                        message: message,
+                        resolve: resolve
+                    };
+                    setTimeout(function() {
+                        var input = document.getElementById('vcselLotPromptInput');
+                        if(input) {
+                            input.focus();
+                            input.select();
+                        }
+                    }, 50);
+                });
+            },
+            //------------------------------------------------------------------------------------------------------
+            submitVcselLotPrompt: function() {
+                var lotNumber = String(this.vcselLotPrompt.value || '').trim();
+                if(!lotNumber) {
+                    this.vcselLotPrompt.message = 'Please enter a lot number for serial ' + this.vcselLotPrompt.serial + '.';
+                    return;
+                }
+                if(lotNumber.length > 50) {
+                    this.vcselLotPrompt.message = 'Lot number must be 50 characters or less.';
+                    return;
+                }
+                localStorage.setItem('vcselLastEnteredLot', lotNumber);
+                var resolve = this.vcselLotPrompt.resolve;
+                this.vcselLotPrompt = { visible: false, serial: '', value: '', message: '', resolve: null };
+                if(resolve) {
+                    resolve(this.useVcselLotNumber(lotNumber));
+                }
+            },
+            //------------------------------------------------------------------------------------------------------
+            cancelVcselLotPrompt: function() {
+                var resolve = this.vcselLotPrompt.resolve;
+                this.vcselLotPrompt = { visible: false, serial: '', value: '', message: '', resolve: null };
+                if(resolve) {
+                    resolve(null);
+                }
             },
             //------------------------------------------------------------------------------------------------------
             captureVcselCameraResult: function(resultText) {
@@ -300,6 +490,7 @@ window.addEventListener('load', function() {
             //------------------------------------------------------------------------------------------------------
             clearVcselCameraSavedMessage: function() {
                 this.vcselCameraSavedMessage = '';
+                this.vcselCameraNotSavedMessage = '';
                 if(this.vcselCameraSavedMessageTimer) {
                     clearTimeout(this.vcselCameraSavedMessageTimer);
                     this.vcselCameraSavedMessageTimer = null;
