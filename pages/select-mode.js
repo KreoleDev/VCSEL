@@ -25,18 +25,6 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                     </div>
                 </div>
 
-                <div id="vcselLotPrompt" v-if="window.app.vcselLotPrompt.visible">
-                    <form class="vcselLotPromptWindow" v-on:submit.prevent="window.app.submitVcselLotPrompt()">
-                        <div class="vcselLotPromptTitle">Lot number needed</div>
-                        <p>{{ window.app.vcselLotPrompt.message }}</p>
-                        <input id="vcselLotPromptInput" type="text" maxlength="50" v-model="window.app.vcselLotPrompt.value" placeholder="Lot number" />
-                        <div class="vcselLotPromptButtons">
-                            <button type="button" v-on:click="window.app.cancelVcselLotPrompt()">Don't save</button>
-                            <button type="submit">Save with this lot</button>
-                        </div>
-                    </form>
-                </div>
-
                 <div id="mainContent" v-bind:style="{ color: (mode=='production'?'#000':'#900') }">
                     <button class="logoutButton" v-on:click="window.app.logout()">Logout</button>
                     <nav id="breadcrumbs">
@@ -72,11 +60,8 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                                     <div id="vcselCameraSaved" v-show="window.app.vcselCameraSavedMessage">{{ window.app.vcselCameraSavedMessage }}</div>
                                 </div>
                                 <div id="vcselCameraSettings">
-                                    <span><strong>Serial:</strong> {{ window.app.vcselSerialNumber || '-' }}</span>
-                                    <span><strong>Lot:</strong> {{ window.app.vcselLotNumber || (window.app.vcselLotNote ? '' : '-') }}<em v-if="window.app.vcselLotNote" class="vcselLotNote"> {{ window.app.vcselLotNumber ? '(' + window.app.vcselLotNote + ')' : window.app.vcselLotNote }}</em></span>
                                     <span><strong>Brightness:</strong> {{ formatCameraValue(window.app.vcselSettings.brightness_min) }} &ndash; {{ formatCameraValue(window.app.vcselSettings.brightness_max) }}</span>
                                     <span><strong>Area:</strong> {{ formatCameraValue(window.app.vcselSettings.area_min) }} &ndash; {{ formatCameraValue(window.app.vcselSettings.area_max) }}</span>
-                                    <span class="vcselSettingsSource">{{ window.app.vcselSettings.source === 'server' ? 'Settings from dashboard' : 'Default settings' }}</span>
                                 </div>
                             </div>
                         </div>
@@ -318,6 +303,7 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                     window.app.tests[i].passed_test = "false";
                 }
                 window.app.tests[0].is_current = "1";
+                window.app.resetVcselCameraDisplay();
             },
             //------------------------------------------------------------------------------------------------------
         }

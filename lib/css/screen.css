@@ -146,49 +146,81 @@ table.infoTable{
             width:100%;
         }
 
-#vcselLotPrompt{
-    position: absolute;
-    z-index:94;
+#vcselSettingsDialog{
+    position: fixed;
+    z-index:100;
     top:0;
     left:0;
     right:0;
     bottom:0;
     background-color:rgba(0,0,0,0.45);
 }
-    .vcselLotPromptWindow{
+    .vcselSettingsWindow{
         position: absolute;
-        top: calc(50vh - 120px);
-        left: calc(50vw - 220px);
-        width: 440px;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 480px;
+        max-width: calc(100vw - 40px);
         box-sizing: border-box;
         border: 2px solid #555;
         border-radius: 10px;
         box-shadow: 2px 2px 10px #000;
         background:#efefef;
-        padding:16px;
-        text-align: center;
-        font-size: 16px;
-        line-height: 22px;
+        padding:16px 20px;
+        font-family: sans-serif;
+        font-size: 15px;
+        line-height: 20px;
+        color:#000;
     }
-        .vcselLotPromptTitle{
+        .vcselSettingsTitle{
             font-size: 20px;
             font-weight: bold;
-            margin-bottom: 8px;
+            margin-bottom: 6px;
+            text-align: center;
         }
-        .vcselLotPromptWindow input{
+        .vcselSettingsHelp{
+            color:#555;
+            font-size: 13px;
+            margin: 0 0 12px;
+            text-align: center;
+        }
+        .vcselSettingsGrid{
+            display:flex;
+            flex-wrap:wrap;
+            gap:10px 16px;
+        }
+            .vcselSettingsGrid .vcselSettingsField{
+                flex:1 1 180px;
+            }
+        .vcselSettingsField{
             display:block;
-            width:100%;
-            box-sizing:border-box;
-            margin:12px 0;
-            padding:6px 8px;
-            font-size:20px;
+            font-weight:bold;
+        }
+            .vcselSettingsLotField{
+                margin-bottom:10px;
+            }
+            .vcselSettingsField input{
+                display:block;
+                width:100%;
+                box-sizing:border-box;
+                margin-top:4px;
+                padding:6px 8px;
+                font-size:18px;
+                font-weight:normal;
+            }
+        .vcselSettingsError{
+            margin-top:10px;
+            color:#c00;
+            font-weight:bold;
             text-align:center;
         }
-        .vcselLotPromptButtons{
+        .vcselSettingsButtons{
             display:flex;
             gap:10px;
+            margin-top:14px;
         }
-            .vcselLotPromptButtons button{
+            .vcselSettingsButtons button{
                 flex:1;
                 line-height:34px;
                 font-size:16px;
@@ -606,9 +638,6 @@ table.infoTable{
                 }
                     #vcselCameraSettings .vcselLotNote{
                         color:#a60;
-                    }
-                    #vcselCameraSettings .vcselSettingsSource{
-                        color:#777;
                     }
                 #vcselCameraSaved{
                     position:absolute;
