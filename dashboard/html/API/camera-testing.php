@@ -277,6 +277,43 @@ function api_camera_testing_page($request){
     );
 }
 
+// Lot already given to a serial in camera testing (it can be a retest).
+// Returns the FIRST real lot the serial got, so later tests saved with the app's
+// placeholder lot (all zeros) never replace it. found=false means "use your own lot".
+function api_camera_testing_lot_for_serial($request){
+    $serialNumber = trim((string)api_camera_testing_request_value($request, array('serial_number', 'serialNumber'), ''));
+    if($serialNumber === ''){
+        return array(
+            'success' => false,
+            'error' => 'serial_number is required'
+        );
+    }
+
+    $db = api_camera_testing_db();
+    $rows = $db->pec(
+        "SELECT lot_number FROM camera_testing WHERE serial_number=? AND lot_number IS NOT NULL AND TRIM(lot_number)<>'' AND TRIM(lot_number) NOT REGEXP '^0+$' AND lot_number<>'LOT0000' ORDER BY timestamp ASC, id ASC LIMIT 1",
+        array($serialNumber),
+        's',
+        array('lot_number')
+    );
+
+    if(!empty($rows)){
+        return array(
+            'success' => true,
+            'found' => true,
+            'serial_number' => $serialNumber,
+            'lot_number' => trim((string)$rows[0]['lot_number'])
+        );
+    }
+
+    return array(
+        'success' => true,
+        'found' => false,
+        'serial_number' => $serialNumber,
+        'lot_number' => ''
+    );
+}
+
 function api_camera_testing_dispatch($request){
     $mode = isset($request['mode']) ? $request['mode'] : '';
 
@@ -287,6 +324,10 @@ function api_camera_testing_dispatch($request){
 
         case 'getCameraTestingPage':
             echo json_encode(api_camera_testing_page($request));
+        break;
+
+        case 'getLotForSerial':
+            echo json_encode(api_camera_testing_lot_for_serial($request));
         break;
 
         case 'getCameraTesting':
