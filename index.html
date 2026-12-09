@@ -30,6 +30,35 @@
   <body>
     <div id="app">
       <router-view></router-view>
+      <div id="vcselSettingsDialog" v-if="vcselSettingsDialog.visible" v-on:click.self="closeVcselSettingsDialog()">
+        <form class="vcselSettingsWindow" v-on:submit.prevent="saveVcselSettingsDialog()" v-on:keydown.esc="closeVcselSettingsDialog()">
+          <div class="vcselSettingsTitle">VCSEL Camera Settings</div>
+          <p class="vcselSettingsHelp">Saved on this computer. The lot is used for serials that have no lot in the database yet.</p>
+          <label class="vcselSettingsField vcselSettingsLotField">Lot Number
+            <input id="vcselSettingsLot" type="text" maxlength="50" v-model="vcselSettingsDialog.lot_number" />
+          </label>
+          <div class="vcselSettingsGrid">
+            <label class="vcselSettingsField">Brightness Min
+              <input type="number" min="0" max="255" step="any" v-model="vcselSettingsDialog.brightness_min" />
+            </label>
+            <label class="vcselSettingsField">Brightness Max
+              <input type="number" min="0" max="255" step="any" v-model="vcselSettingsDialog.brightness_max" />
+            </label>
+            <label class="vcselSettingsField">Area Min
+              <input type="number" min="0" step="any" v-model="vcselSettingsDialog.area_min" />
+            </label>
+            <label class="vcselSettingsField">Area Max
+              <input type="number" min="0" step="any" v-model="vcselSettingsDialog.area_max" />
+            </label>
+          </div>
+          <div class="vcselSettingsError" v-if="vcselSettingsDialog.error">{{ vcselSettingsDialog.error }}</div>
+          <div class="vcselSettingsButtons">
+            <button type="button" v-on:click="resetVcselSettingsDialog()">Defaults</button>
+            <button type="button" v-on:click="closeVcselSettingsDialog()">Cancel</button>
+            <button type="submit">Save</button>
+          </div>
+        </form>
+      </div>
     </div>
     <script>
       // You can also require other files to run in this process
