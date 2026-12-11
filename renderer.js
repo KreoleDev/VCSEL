@@ -10,6 +10,12 @@ var FormData = require('form-data');
 // VCSEL camera defaults; operators change them on this computer by double-clicking
 // the login, product or TLA screen (stored in localStorage under VCSEL_SETTINGS_KEY).
 var VCSEL_SETTINGS_KEY = 'vcselLocalCameraSettings';
+// Automatic "Test Another Vcsel" (not on manual TLAs), driven by the VCSEL's light in the camera:
+// after a finished test, the light going out means the VCSEL was taken out (camera banner is cleared,
+// the button stays); the light coming back means the next VCSEL is in (the button is pressed, which
+// starts its calibration). VCSEL_SPOT_READINGS consecutive camera readings (about 120 ms apart) must
+// agree, so a single noisy frame can't trigger it.
+var VCSEL_SPOT_READINGS = 3;
 var VCSEL_DEFAULT_SETTINGS = {
     lot_number: '000000',
     brightness_min: 159,
@@ -93,6 +99,7 @@ window.addEventListener('load', function() {
                 area_max: '',
                 error: ''
             },
+            vcselAutoNext: { phase: 'idle', count: 0 },   // idle -> waitRemove -> waitInsert -> started
             vcselCameraSavedMessage: '',
             vcselCameraSavedMessageTimer: null,
             vcselCameraNotSavedMessage: ''   // red banner; stays until the next test or a successful save
@@ -127,6 +134,36 @@ window.addEventListener('load', function() {
                 }
                 self.openVcselSettingsDialog();
             });
+
+            // Manual TLAs: the test script's "Test Another Vcsel" leaves for the TLA list. Instead keep the
+            // operator on this page: clear the camera banner and run the current test again for the next VCSEL
+            // (camera stays live). Capture phase, so the script's own onclick never runs.
+            document.addEventListener('click', function(event) {
+                var button = event.target && event.target.closest ? event.target.closest('button') : null;
+                if(!button || self.vcselAcquiredMode() !== 'Manual' || !self.$route || self.$route.path !== '/select-mode') {
+                    return;
+                }
+                if((button.innerText || '').trim().toLowerCase().indexOf('test another vcsel') < 0) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                self.retryTest();
+            }, true);
+
+            // Manual TLAs: Enter presses "Test Another Vcsel" once the test is done
+            document.addEventListener('keydown', function(event) {
+                if(event.key !== 'Enter' || event.repeat || self.vcselSettingsDialog.visible || self.vcselAcquiredMode() !== 'Manual') {
+                    return;
+                }
+                var button = self.autoNextVcselButton();
+                if(!button) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                button.click();
+            }, true);
 
             document.addEventListener('click', function(event) {
                 var clickedText = event.target && event.target.innerText ? event.target.innerText.trim().toLowerCase() : '';
@@ -265,7 +302,7 @@ window.addEventListener('load', function() {
                                 return;
                             }
                             self.vcselCameraNotSavedMessage = '';
-                            self.setVcselCameraSavedMessage('Saved Serial ' + serial);
+                            self.setVcselCameraSavedMessage('Camera results saved for serial ' + serial);
                         },
                         onNotSaved: function(serial, message) {
                             self.vcselCameraNotSavedMessage = message;
@@ -277,12 +314,16 @@ window.addEventListener('load', function() {
                             if(measurement.ready && self.showResultText) {
                                 self.captureVcselCameraResult(self.resultText);
                             }
+                            self.syncAutoNextVcsel(measurement);
                         },
                         onSaveMeasurement: function(measurement) {
                             self.saveCameraTestingMeasurement(measurement);
                         },
                         resolveLotNumber: function(serial) {
                             return self.resolveVcselLotNumber(serial);
+                        },
+                        getAcquired: function() {
+                            return self.vcselAcquiredMode();
                         }
                     });
                 }
@@ -485,6 +526,80 @@ window.addEventListener('load', function() {
                 return '';
             },
             //------------------------------------------------------------------------------------------------------
+            findTestAnotherVcselButton: function() {
+                var buttons = document.querySelectorAll('#testWindow button');
+                for(var i = 0; i < buttons.length; i++) {
+                    var text = (buttons[i].innerText || '').trim().toLowerCase();
+                    if(text.indexOf('test another vcsel') >= 0 && buttons[i].offsetParent !== null && !buttons[i].disabled) {
+                        return buttons[i];
+                    }
+                }
+                return null;
+            },
+            //------------------------------------------------------------------------------------------------------
+            // "Test Another Vcsel" when it is on the test page, else null.
+            autoNextVcselButton: function() {
+                if(!this.$route || this.$route.path !== '/select-mode') {
+                    return null;
+                }
+                return this.findTestAnotherVcselButton();
+            },
+            //------------------------------------------------------------------------------------------------------
+            // On each camera reading, once the test is done ("Test Another Vcsel" showing):
+            // light out -> VCSEL removed (clear camera banner, button stays); light back -> press the
+            // button. Manual TLAs never press it: the operator presses the button or Enter.
+            syncAutoNextVcsel: function(measurement) {
+                var state = this.vcselAutoNext;
+                var button = this.autoNextVcselButton();
+                if(!button) {
+                    state.phase = 'idle';
+                    state.count = 0;
+                    return;
+                }
+
+                var manual = this.vcselAcquiredMode() === 'Manual';
+                var hasLight = !!measurement && measurement.brightness > 0 && measurement.area > 0;
+
+                if(state.phase === 'idle') {
+                    state.phase = 'waitRemove';
+                    state.count = 0;
+                    this.vcselCameraStatus = manual ? 'Remove the VCSEL, then press Enter to test the next one' : 'Remove the VCSEL to test the next one';
+                }
+
+                if(state.phase === 'waitRemove') {
+                    state.count = hasLight ? 0 : state.count + 1;
+                    if(state.count >= VCSEL_SPOT_READINGS) {
+                        state.phase = 'waitInsert';
+                        state.count = 0;
+                        this.clearVcselCameraSavedMessage();
+                        this.vcselCameraStatus = manual ? 'VCSEL removed: insert the next one and press Enter' : 'VCSEL removed: insert the next one';
+                    }
+                    return;
+                }
+
+                if(state.phase === 'waitInsert' && !manual) {
+                    state.count = hasLight ? state.count + 1 : 0;
+                    if(state.count >= VCSEL_SPOT_READINGS) {
+                        state.phase = 'started';
+                        state.count = 0;
+                        this.vcselCameraStatus = 'New VCSEL detected: starting calibration';
+                        button.click();
+                    }
+                }
+            },
+            //------------------------------------------------------------------------------------------------------
+            // 'Manual' when the selected TLA is a manual one (e.g. Manual-Set), otherwise 'Auto'
+            vcselAcquiredMode: function() {
+                var tla = null;
+                try {
+                    tla = store.get('selectedTLA');
+                } catch (err) {
+                    tla = null;
+                }
+                var name = tla && tla.tlaName ? String(tla.tlaName) : '';
+                return /manual/i.test(name) ? 'Manual' : 'Auto';
+            },
+            //------------------------------------------------------------------------------------------------------
             useLocalVcselLotNumber: function(note) {
                 this.vcselLotNumber = this.vcselSettings.lot_number;
                 this.vcselLotNote = note || '';
@@ -521,7 +636,7 @@ window.addEventListener('load', function() {
                 }, 'camera-testing/').then(function(response) {
                     if(response && response.success) {
                         if(measurement.passed !== false) {
-                            self.setVcselCameraSavedMessage('Saved Serial ' + measurement.serial_number + ' to dashboard');
+                            self.setVcselCameraSavedMessage('Camera results saved to dashboard for serial ' + measurement.serial_number);
                         }
                     } else {
                         self.vcselCameraStatus = response && response.error ? response.error : 'Camera data save failed';
@@ -533,14 +648,12 @@ window.addEventListener('load', function() {
             //------------------------------------------------------------------------------------------------------
             setVcselCameraSavedMessage: function(message) {
                 var self = this;
+                // Stays up (green banner) until the next test starts
                 self.vcselCameraSavedMessage = message;
                 if(self.vcselCameraSavedMessageTimer) {
                     clearTimeout(self.vcselCameraSavedMessageTimer);
-                }
-                self.vcselCameraSavedMessageTimer = setTimeout(function() {
-                    self.vcselCameraSavedMessage = '';
                     self.vcselCameraSavedMessageTimer = null;
-                }, 3000);
+                }
             },
             //------------------------------------------------------------------------------------------------------
             clearVcselCameraSavedMessage: function() {

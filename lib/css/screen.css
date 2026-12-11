@@ -640,21 +640,16 @@ table.infoTable{
                         color:#a60;
                     }
                 #vcselCameraSaved{
-                    position:absolute;
-                    top:50%;
-                    left:50%;
-                    transform:translate(-50%, -50%);
-                    width:62%;
-                    box-sizing:border-box;
-                    border:3px solid #090;
-                    background:rgba(255,255,255,0.94);
-                    color:#090;
-                    font-size:18px;
+                    flex:0 0 auto;
+                    margin-bottom:4px;
+                    padding:5px 12px;
+                    background:#090;
+                    color:#fff;
+                    font-size:17px;
                     font-weight:bold;
-                    line-height:24px;
-                    padding:8px 8px;
+                    line-height:22px;
                     text-align:center;
-                    z-index:3;
+                    border-radius:4px;
                 }
 
         #appVersion{
