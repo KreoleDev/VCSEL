@@ -49,6 +49,7 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                             </div>
                             <div id="vcselCameraPanel">
                                 <div id="vcselCameraNotSaved" v-if="window.app.vcselCameraNotSavedMessage">{{ window.app.vcselCameraNotSavedMessage }}</div>
+                                <div id="vcselCameraSaved" v-else-if="window.app.vcselCameraSavedMessage">{{ window.app.vcselCameraSavedMessage }}</div>
                                 <div id="vcselCameraStage" v-bind:class="{ cameraReady: window.app.vcselCameraReady }">
                                     <video id="vcselCameraVideo" autoplay muted playsinline></video>
                                     <canvas id="vcselCameraOverlay"></canvas>
@@ -57,7 +58,6 @@ window.selectModePage = Vue.component('selectModePage', function (resolve, rejec
                                         <span>Area: {{ formatCameraValue(window.app.vcselCameraArea) }}</span>
                                         <span>{{ window.app.vcselCameraStatus }}</span>
                                     </div>
-                                    <div id="vcselCameraSaved" v-show="window.app.vcselCameraSavedMessage">{{ window.app.vcselCameraSavedMessage }}</div>
                                 </div>
                                 <div id="vcselCameraSettings">
                                     <span><strong>Brightness:</strong> {{ formatCameraValue(window.app.vcselSettings.brightness_min) }} &ndash; {{ formatCameraValue(window.app.vcselSettings.brightness_max) }}</span>
